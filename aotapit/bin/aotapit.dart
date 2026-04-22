@@ -3,16 +3,17 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:aotapit/aotapit.dart';
 
-void salvar(conteudo) {
+void salvar(List<Personagem> conteudo) {
   final arquivo = File('./backup_api.json');
   List<Map<String, dynamic>> listaParaSalvar =
-      conteudo.map((personaegem) => personaegem.toJson()).toList();
+      conteudo.map((personagem) => personagem.toJson()).toList();
   arquivo.writeAsStringSync(jsonEncode(listaParaSalvar));
+  print('\n💾 Backup realizado com sucesso em backup_api.json!');
 }
 
 Future<List<dynamic>> buscarPersonagem(String termoBusca) async {
   final url = Uri.parse(
-    'https://api.attackontitanapi.com/characters',
+    'https://api.attackontitanapi.com/characters?name=$termoBusca',
   );
 
   final resposta = await http.get(url);
@@ -25,11 +26,55 @@ Future<List<dynamic>> buscarPersonagem(String termoBusca) async {
   }
 }
 
+void deletarDoBackup() {
+  final arquivo = File('./backup_api.json');
+
+  if (!arquivo.existsSync()) {
+    print('❌ Nenhum arquivo de backup encontrado. Salve algo primeiro!');
+    return;
+  }
+
+  try {
+    String conteudoOriginal = arquivo.readAsStringSync();
+    List<dynamic> listaJson = jsonDecode(conteudoOriginal);
+
+    if (listaJson.isEmpty) {
+      print('⚠️ O backup já está vazio!');
+      return;
+    }
+
+    stdout.write(
+        'Digite o nome (ou parte do nome) do personagem para deletar do backup: ');
+    String termoBusca = stdin.readLineSync()!.toLowerCase();
+
+    int tamanhoAntes = listaJson.length;
+
+    listaJson.removeWhere((item) {
+      String nome = item['name']?.toString().toLowerCase() ?? '';
+      return nome.contains(termoBusca);
+    });
+
+    int tamanhoDepois = listaJson.length;
+
+    if (tamanhoAntes == tamanhoDepois) {
+      print(
+          '❌ Nenhum personagem contendo "$termoBusca" foi encontrado no backup local.');
+    } else {
+      arquivo.writeAsStringSync(jsonEncode(listaJson));
+      int quantidadeRemovida = tamanhoAntes - tamanhoDepois;
+      print(
+          '🗑️ Sucesso! $quantidadeRemovida personagem(ns) removido(s) do backup.');
+    }
+  } catch (e) {
+    print('⚠️ Erro ao tentar modificar o arquivo de backup: $e');
+  }
+}
+
 Future<void> main() async {
   print('=== PORTAL DE PERSONAGENS ===\n');
   while (true) {
     print("[1] - Listar tudo \n[2] - Pesquisar \n[3] - Deletar \n[0] - Sair");
-    stdout.write("Digite a opção:");
+    stdout.write("Digite a opção: ");
     String op = stdin.readLineSync()!;
     if (op == "0") {
       print("\nFinalizando sistema...");
@@ -66,11 +111,13 @@ Future<void> main() async {
         List<dynamic> listaDaInternet = await buscarPersonagem(pesquisa);
 
         for (var item in listaDaInternet) {
-          String name = item['name'];
-          String gender = item['gender'];
-          int age = item['age'];
-          String residence = item['residence'];
-          String occupation = item['occupation'];
+          String name = item['name'] ?? 'Desconhecido';
+          String gender = item['gender'] ?? 'Não informado';
+
+          dynamic age = item['age'] ?? 'Desconhecida';
+
+          String residence = item['residence'] ?? 'Desconhecida';
+          String occupation = item['occupation'] ?? 'Desconhecida';
 
           Personagem novoPersonagem =
               Personagem(name, gender, age, residence, occupation);
@@ -91,6 +138,11 @@ Future<void> main() async {
       } catch (e) {
         print('⚠️ Falha ao carregar os dados: $e');
       }
+    }
+    if (op == "3") {
+      print('\n=== DELETAR DO BACKUP ===');
+      deletarDoBackup();
+      print('');
     }
   }
 }
